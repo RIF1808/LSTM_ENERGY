@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartEnergy Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:       #080c10;
+  --surface:  #0d1117;
+  --panel:    #111820;
+  --border:   #1e2d3d;
+  --accent:   #00d4ff;
+  --accent2:  #f0a500;
+  --accent3:  #00ff88;
+  --danger:   #ff4d6d;
+  --text:     #c9d1d9;
+  --muted:    #4a5568;
+  --mono:     'Space Mono', monospace;
+  --sans:     'DM Sans', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 14px;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Grid noise texture overlay */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(0,212,255,0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,212,255,0.015) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── HEADER ── */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(8,12,16,0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 60px;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logo-icon {
+  width: 32px; height: 32px;
+  background: linear-gradient(135deg, var(--accent), #0066ff);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px;
+}
+
+.logo-text {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #fff;
+}
+
+.logo-sub {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  margin-top: 1px;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.status-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(0,255,136,0.08);
+  border: 1px solid rgba(0,255,136,0.2);
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent3);
+}
+
+.pulse {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--accent3);
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(0,255,136,0.4); }
+  50% { opacity: 0.7; box-shadow: 0 0 0 5px rgba(0,255,136,0); }
+}
+
+.btn-export {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 7px 16px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+  letter-spacing: 0.05em;
+  transition: all 0.2s;
+  text-decoration: none;
+  display: flex; align-items: center; gap: 6px;
+}
+
+.btn-export:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(0,212,255,0.05);
+}
+
+/* ── MAIN LAYOUT ── */
+main {
+  position: relative;
+  z-index: 1;
+  padding: 24px 28px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+/* ── SECTION LABEL ── */
+.section-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.section-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* ── KPI CARDS ── */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+@media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 600px)  { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.kpi {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px 16px 14px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.kpi::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  border-radius: 10px 10px 0 0;
+}
+
+.kpi.v::before { background: var(--accent); }
+.kpi.a::before { background: var(--accent2); }
+.kpi.w::before { background: var(--accent3); }
+.kpi.e::before { background: #a78bfa; }
+.kpi.f::before { background: #fb923c; }
+.kpi.p::before { background: var(--danger); }
+
+.kpi:hover { border-color: #2a3f54; }
+
+.kpi-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.kpi-value {
+  font-family: var(--mono);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  letter-spacing: -0.02em;
+}
+
+.kpi.v .kpi-value { color: var(--accent); }
+.kpi.a .kpi-value { color: var(--accent2); }
+.kpi.w .kpi-value { color: var(--accent3); }
+.kpi.e .kpi-value { color: #a78bfa; }
+.kpi.f .kpi-value { color: #fb923c; }
+.kpi.p .kpi-value { color: var(--danger); }
+
+.kpi-unit {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.kpi-delta {
+  position: absolute;
+  top: 14px; right: 14px;
+  font-family: var(--mono);
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+/* ── CHART PANELS ── */
+.charts-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.charts-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+@media (max-width: 900px) {
+  .charts-row, .charts-row-2 { grid-template-columns: 1fr; }
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.panel-header {
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.panel-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+}
+
+.panel-meta {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.panel-body {
+  padding: 16px 18px;
+}
+
+.chart-wrap {
+  position: relative;
+  height: 200px;
+}
+
+.chart-wrap-sm {
+  position: relative;
+  height: 160px;
+}
+
+/* ── GAUGE ── */
+.gauge-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 18px;
+}
+
+.gauge-canvas {
+  width: 160px !important;
+  height: 100px !important;
+}
+
+.gauge-value {
+  font-family: var(--mono);
+  font-size: 28px;
+  font-weight: 700;
+  color: #fff;
+  margin-top: -8px;
+}
+
+.gauge-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 0.1em;
+  margin-top: 4px;
+}
+
+/* ── STATS ROW ── */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border-top: 1px solid var(--border);
+}
+
+.stat-item {
+  background: var(--panel);
+  padding: 12px 16px;
+  text-align: center;
+}
+
+.stat-val {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.stat-lbl {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--muted);
+  letter-spacing: 0.1em;
+  margin-top: 2px;
+}
+
+/* ── DATA TABLE ── */
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+thead th {
+  padding: 10px 16px;
+  text-align: left;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+tbody tr {
+  border-bottom: 1px solid rgba(30,45,61,0.5);
+  transition: background 0.15s;
+}
+
+tbody tr:hover { background: rgba(0,212,255,0.03); }
+
+tbody td {
+  padding: 9px 16px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+tbody td:first-child { color: var(--muted); }
+
+.val-v { color: var(--accent); }
+.val-a { color: var(--accent2); }
+.val-w { color: var(--accent3); }
+.val-e { color: #a78bfa; }
+
+/* ── FOOTER ── */
+footer {
+  position: relative; z-index: 1;
+  border-top: 1px solid var(--border);
+  padding: 16px 28px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.footer-info {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+
+#last-update {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* ── LOADING STATE ── */
+.skeleton {
+  background: linear-gradient(90deg, var(--panel) 25%, #16222e 50%, var(--panel) 75%);
+  background-size: 400% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 4px;
+  height: 26px;
+}
+
+@keyframes shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+/* ── ALERT BADGE ── */
+.alert-badge {
+  display: none;
+  background: rgba(255,77,109,0.12);
+  border: 1px solid rgba(255,77,109,0.3);
+  color: var(--danger);
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  margin-bottom: 16px;
+  align-items: center;
+  gap: 8px;
+}
+
+.alert-badge.show { display: flex; }
+
+/* ── PREDICTION PANEL ── */
+.prediction-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.pred-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  position: relative;
+}
+
+.pred-horizon {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.15em;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.pred-value {
+  font-family: var(--mono);
+  font-size: 22px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.pred-unit {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.pred-tag {
+  position: absolute;
+  top: 14px; right: 14px;
+  font-family: var(--mono);
+  font-size: 9px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.06em;
+}
+
+.pred-tag.normal { background: rgba(0,255,136,0.1); color: var(--accent3); border: 1px solid rgba(0,255,136,0.2); }
+.pred-tag.warning { background: rgba(240,165,0,0.1); color: var(--accent2); border: 1px solid rgba(240,165,0,0.2); }
+.pred-tag.danger  { background: rgba(255,77,109,0.1); color: var(--danger); border: 1px solid rgba(255,77,109,0.2); }
+
+@media (max-width: 700px) {
+  .prediction-row { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">⚡</div>
+    <div>
+      <div class="logo-text">SMARTENERGY MONITOR</div>
+      <div class="logo-sub">ESP32 · PZEM-004T · LSTM</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="status-pill">
+      <span class="pulse"></span>
+      <span id="conn-status">LIVE</span>
+    </div>
+    <a href="/export/csv" class="btn-export">
+      ↓ EXPORT CSV
+    </a>
+  </div>
+</header>
+
+<main>
+
+  <!-- ALERT -->
+  <div class="alert-badge" id="alert-banner">
+    ⚠ <span id="alert-msg"></span>
+  </div>
+
+  <!-- KPI CARDS -->
+  <div class="section-label">Parameter Real-time</div>
+  <div class="kpi-grid">
+    <div class="kpi v">
+      <div class="kpi-label">Tegangan</div>
+      <div class="kpi-value" id="kv-voltage">--</div>
+      <div class="kpi-unit">Volt (AC)</div>
+    </div>
+    <div class="kpi a">
+      <div class="kpi-label">Arus</div>
+      <div class="kpi-value" id="kv-current">--</div>
+      <div class="kpi-unit">Ampere</div>
+    </div>
+    <div class="kpi w">
+      <div class="kpi-label">Daya Aktif</div>
+      <div class="kpi-value" id="kv-power">--</div>
+      <div class="kpi-unit">Watt</div>
+    </div>
+    <div class="kpi e">
+      <div class="kpi-label">Energi</div>
+      <div class="kpi-value" id="kv-energy">--</div>
+      <div class="kpi-unit">kWh</div>
+    </div>
+    <div class="kpi f">
+      <div class="kpi-label">Frekuensi</div>
+      <div class="kpi-value" id="kv-freq">--</div>
+      <div class="kpi-unit">Hertz</div>
+    </div>
+    <div class="kpi p">
+      <div class="kpi-label">Power Factor</div>
+      <div class="kpi-value" id="kv-pf">--</div>
+      <div class="kpi-unit">cos φ</div>
+    </div>
+  </div>
+
+  <!-- CHARTS ROW 1 -->
+  <div class="section-label">Grafik Real-time</div>
+  <div class="charts-row">
+    <!-- Power chart -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span class="panel-dot" style="background:var(--accent3)"></span>
+          DAYA AKTIF (W)
+        </div>
+        <div class="panel-meta" id="avg-power-label">avg --W</div>
+      </div>
+      <div class="panel-body">
+        <div class="chart-wrap"><canvas id="powerChart"></canvas></div>
+      </div>
+      <div class="stats-row">
+        <div class="stat-item">
+          <div class="stat-val" id="s-min">--</div>
+          <div class="stat-lbl">MIN W</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val" id="s-avg">--</div>
+          <div class="stat-lbl">AVG W</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val" id="s-max">--</div>
+          <div class="stat-lbl">MAX W</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Voltage gauge + stats -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span class="panel-dot" style="background:var(--accent)"></span>
+          TEGANGAN (V)
+        </div>
+      </div>
+      <div class="gauge-wrap">
+        <canvas id="voltageGauge" class="gauge-canvas" width="160" height="100"></canvas>
+        <div class="gauge-value" id="gauge-val">--</div>
+        <div class="gauge-label">VOLT AC</div>
+      </div>
+      <div class="stats-row">
+        <div class="stat-item">
+          <div class="stat-val" id="v-min">--</div>
+          <div class="stat-lbl">MIN V</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val" id="v-avg">--</div>
+          <div class="stat-lbl">AVG V</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val" id="v-max">--</div>
+          <div class="stat-lbl">MAX V</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHARTS ROW 2 -->
+  <div class="charts-row-2">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span class="panel-dot" style="background:var(--accent2)"></span>
+          ARUS (A)
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="chart-wrap-sm"><canvas id="currentChart"></canvas></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span class="panel-dot" style="background:#a78bfa"></span>
+          ENERGI KUMULATIF (kWh)
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="chart-wrap-sm"><canvas id="energyChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PREDICTION SECTION -->
+  <div class="section-label">Prediksi LSTM</div>
+  <div class="prediction-row">
+    <div class="pred-card">
+      <div class="pred-horizon">1 JAM KE DEPAN</div>
+      <div>
+        <span class="pred-value" id="pred-1h">--</span>
+        <span class="pred-unit">W</span>
+      </div>
+      <span class="pred-tag normal" id="tag-1h">--</span>
+    </div>
+    <div class="pred-card">
+      <div class="pred-horizon">6 JAM KE DEPAN</div>
+      <div>
+        <span class="pred-value" id="pred-6h">--</span>
+        <span class="pred-unit">W</span>
+      </div>
+      <span class="pred-tag normal" id="tag-6h">--</span>
+    </div>
+    <div class="pred-card">
+      <div class="pred-horizon">24 JAM KE DEPAN</div>
+      <div>
+        <span class="pred-value" id="pred-24h">--</span>
+        <span class="pred-unit">W</span>
+      </div>
+      <span class="pred-tag normal" id="tag-24h">--</span>
+    </div>
+  </div>
+
+  <!-- DATA TABLE -->
+  <div class="section-label">Log Data Terbaru</div>
+  <div class="panel" style="margin-bottom: 28px;">
+    <div class="panel-header">
+      <div class="panel-title">
+        <span class="panel-dot" style="background:var(--muted)"></span>
+        RIWAYAT PENGUKURAN
+      </div>
+      <div class="panel-meta" id="total-records">-- records</div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Tegangan (V)</th>
+            <th>Arus (A)</th>
+            <th>Daya (W)</th>
+            <th>Energi (kWh)</th>
+            <th>Frekuensi (Hz)</th>
+            <th>PF</th>
+          </tr>
+        </thead>
+        <tbody id="data-table"></tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  <div class="footer-info">
+    Skripsi: Galang Rif Setiady &nbsp;·&nbsp; Teknik Informatika UNPAM 2026 &nbsp;·&nbsp; LSTM Energy Prediction
+  </div>
+  <div id="last-update">Menunggu data...</div>
+</footer>
+
+<script>
+// ── CHART DEFAULTS ──
+Chart.defaults.color = '#4a5568';
+Chart.defaults.borderColor = '#1e2d3d';
+Chart.defaults.font.family = "'Space Mono', monospace";
+Chart.defaults.font.size = 10;
+
+const chartOpts = (color, label, yLabel='') => ({
+  responsive: true,
+  maintainAspectRatio: false,
+  animation: { duration: 400 },
+  interaction: { mode: 'index', intersect: false },
+  plugins: {
+    legend: { display: false },
+    tooltip: {
+      backgroundColor: '#0d1117',
+      borderColor: '#1e2d3d',
+      borderWidth: 1,
+      titleFont: { family: "'Space Mono', monospace", size: 10 },
+      bodyFont:  { family: "'Space Mono', monospace", size: 11 },
+      padding: 10,
+      callbacks: { label: ctx => ` ${ctx.parsed.y.toFixed(2)} ${yLabel}` }
+    }
+  },
+  scales: {
+    x: {
+      grid: { color: 'rgba(30,45,61,0.6)' },
+      ticks: { maxTicksLimit: 8, maxRotation: 0 }
+    },
+    y: {
+      grid: { color: 'rgba(30,45,61,0.6)' },
+      ticks: { maxTicksLimit: 5 }
+    }
+  }
+});
+
+// Init charts
+const powerChart = new Chart(document.getElementById('powerChart'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [{
+      label: 'Daya (W)', data: [],
+      borderColor: '#00ff88', backgroundColor: 'rgba(0,255,136,0.06)',
+      borderWidth: 1.5, fill: true, tension: 0.4, pointRadius: 0,
+      pointHoverRadius: 4
+    }]
+  },
+  options: chartOpts('#00ff88', 'Daya', 'W')
+});
+
+const currentChart = new Chart(document.getElementById('currentChart'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [{
+      label: 'Arus (A)', data: [],
+      borderColor: '#f0a500', backgroundColor: 'rgba(240,165,0,0.06)',
+      borderWidth: 1.5, fill: true, tension: 0.4, pointRadius: 0
+    }]
+  },
+  options: chartOpts('#f0a500', 'Arus', 'A')
+});
+
+const energyChart = new Chart(document.getElementById('energyChart'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [{
+      label: 'Energi (kWh)', data: [],
+      borderColor: '#a78bfa', backgroundColor: 'rgba(167,139,250,0.06)',
+      borderWidth: 1.5, fill: true, tension: 0.4, pointRadius: 0
+    }]
+  },
+  options: chartOpts('#a78bfa', 'Energi', 'kWh')
+});
+
+// ── GAUGE (semi-circle) ──
+const gaugeCtx = document.getElementById('voltageGauge').getContext('2d');
+const gaugeChart = new Chart(gaugeCtx, {
+  type: 'doughnut',
+  data: {
+    datasets: [{
+      data: [220, 20],
+      backgroundColor: ['#00d4ff', '#1e2d3d'],
+      borderWidth: 0,
+      circumference: 180,
+      rotation: 270
+    }]
+  },
+  options: {
+    responsive: false,
+    cutout: '72%',
+    plugins: { legend: { display: false }, tooltip: { enabled: false } },
+    animation: { duration: 600 }
+  }
+});
+
+function updateGauge(v) {
+  const min = 195, max = 245;
+  const pct = Math.min(Math.max((v - min) / (max - min), 0), 1);
+  const fill = pct * 200;
+  gaugeChart.data.datasets[0].data = [fill, 200 - fill];
+  const color = v < 207 || v > 237 ? '#ff4d6d' : v < 215 || v > 230 ? '#f0a500' : '#00d4ff';
+  gaugeChart.data.datasets[0].backgroundColor[0] = color;
+  gaugeChart.update('none');
+  document.getElementById('gauge-val').textContent = v.toFixed(1);
+}
+
+// ── UPDATE CHARTS ──
+function updateCharts(rows) {
+  const MAX = 60;
+  const recent = rows.slice(-MAX);
+  const labels = recent.map(r => r.timestamp.substring(11, 16));
+
+  const setData = (chart, data) => {
+    chart.data.labels = labels;
+    chart.data.datasets[0].data = data;
+    chart.update('none');
+  };
+
+  setData(powerChart,   recent.map(r => r.power));
+  setData(currentChart, recent.map(r => r.current));
+  setData(energyChart,  recent.map(r => r.energy));
+}
+
+// ── UPDATE KPI ──
+function updateKPI(row) {
+  document.getElementById('kv-voltage').textContent = row.voltage.toFixed(1);
+  document.getElementById('kv-current').textContent = row.current.toFixed(3);
+  document.getElementById('kv-power').textContent   = row.power.toFixed(1);
+  document.getElementById('kv-energy').textContent  = row.energy.toFixed(4);
+  document.getElementById('kv-freq').textContent    = (row.frequency || 50).toFixed(1);
+  document.getElementById('kv-pf').textContent      = (row.pf || 1).toFixed(2);
+  updateGauge(row.voltage);
+}
+
+// ── UPDATE STATS ──
+function updateStats(rows) {
+  const powers   = rows.map(r => r.power);
+  const voltages = rows.map(r => r.voltage);
+  const avg = arr => arr.reduce((a,b)=>a+b,0)/arr.length;
+
+  document.getElementById('s-min').textContent = Math.min(...powers).toFixed(0);
+  document.getElementById('s-avg').textContent = avg(powers).toFixed(0);
+  document.getElementById('s-max').textContent = Math.max(...powers).toFixed(0);
+  document.getElementById('v-min').textContent = Math.min(...voltages).toFixed(1);
+  document.getElementById('v-avg').textContent = avg(voltages).toFixed(1);
+  document.getElementById('v-max').textContent = Math.max(...voltages).toFixed(1);
+  document.getElementById('avg-power-label').textContent = `avg ${avg(powers).toFixed(1)}W`;
+}
+
+// ── UPDATE TABLE ──
+function updateTable(rows) {
+  const tbody = document.getElementById('data-table');
+  const recent = rows.slice(-20).reverse();
+  tbody.innerHTML = recent.map(r => `
+    <tr>
+      <td>${r.timestamp}</td>
+      <td class="val-v">${r.voltage.toFixed(2)}</td>
+      <td class="val-a">${r.current.toFixed(3)}</td>
+      <td class="val-w">${r.power.toFixed(2)}</td>
+      <td class="val-e">${r.energy.toFixed(4)}</td>
+      <td>${(r.frequency||50).toFixed(1)}</td>
+      <td>${(r.pf||1).toFixed(2)}</td>
+    </tr>
+  `).join('');
+}
+
+// ── UPDATE PREDICTION ──
+function updatePrediction(stats, avgPower) {
+  // Placeholder: akan diganti dengan data dari endpoint /api/predict
+  // Sementara simulasi berdasarkan rata-rata
+  const p1h  = avgPower * (0.95 + Math.random() * 0.1);
+  const p6h  = avgPower * (0.90 + Math.random() * 0.2);
+  const p24h = avgPower * (0.85 + Math.random() * 0.3);
+
+  const threshold = avgPower * 1.2;
+
+  const setCard = (idVal, idTag, val) => {
+    document.getElementById(idVal).textContent = val.toFixed(0);
+    const tag = document.getElementById(idTag);
+    if (val > threshold) {
+      tag.textContent = 'TINGGI'; tag.className = 'pred-tag danger';
+    } else if (val > avgPower) {
+      tag.textContent = 'NORMAL'; tag.className = 'pred-tag warning';
+    } else {
+      tag.textContent = 'NORMAL'; tag.className = 'pred-tag normal';
+    }
+  };
+
+  setCard('pred-1h',  'tag-1h',  p1h);
+  setCard('pred-6h',  'tag-6h',  p6h);
+  setCard('pred-24h', 'tag-24h', p24h);
+}
+
+// ── ALERT CHECK ──
+function checkAlert(avgPower, currentPower) {
+  const banner = document.getElementById('alert-banner');
+  const msg    = document.getElementById('alert-msg');
+  if (currentPower > avgPower * 1.3) {
+    msg.textContent = `Daya saat ini (${currentPower.toFixed(0)}W) melebihi 130% rata-rata (${avgPower.toFixed(0)}W). Periksa penggunaan perangkat listrik.`;
+    banner.classList.add('show');
+  } else {
+    banner.classList.remove('show');
+  }
+}
+
+// ── MAIN FETCH ──
+async function fetchAll() {
+  try {
+    const [rowsRes, statsRes] = await Promise.all([
+      fetch('/api/latest?limit=200'),
+      fetch('/api/stats')
+    ]);
+    const rows  = await rowsRes.json();
+    const stats = await statsRes.json();
+
+    if (!rows.length) return;
+
+    const last = rows[rows.length - 1];
+    updateKPI(last);
+    updateCharts(rows);
+    updateStats(rows);
+    updateTable(rows);
+    updatePrediction(stats, stats.avg_power);
+    checkAlert(stats.avg_power, last.power);
+
+    document.getElementById('total-records').textContent = `${stats.total_records.toLocaleString()} records`;
+    document.getElementById('last-update').textContent =
+      `Last update: ${last.timestamp}`;
+
+  } catch(e) {
+    document.getElementById('conn-status').textContent = 'OFFLINE';
+    console.error(e);
+  }
+}
+
+fetchAll();
+setInterval(fetchAll, 30000);
+</script>
+</body>
+</html>
